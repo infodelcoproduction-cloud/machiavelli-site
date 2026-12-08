@@ -2704,7 +2704,7 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
   admRoute();
   (async () => {
     if (STATIC) {
-      fetch('data/stock.json', { cache: 'no-cache' }).then((r) => r.json()).then((list) => { ALL = list.map((x) => ({ ...x, deleted: false, deletedAt: 0, info: x.info || '', photos: x.photos || [] })); setStock(ALL); }).catch(() => {});
+      fetch('data/stock.json').then((r) => r.json()).then((list) => { ALL = list.map((x) => ({ ...x, deleted: false, deletedAt: 0, info: x.info || '', photos: x.photos || [] })); setStock(ALL); }).catch(() => {});
       return;
     }
     if (!window.claude || typeof window.claude.use !== 'function') { admStatus.textContent = 'Base indisponible ici : ouvrez le site depuis Claude pour gérer le stock.'; return; }
