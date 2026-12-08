@@ -1850,10 +1850,11 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
   const phHTML = (w, k) => (w.photos && w.photos.length ? `<img src="${thumbURL(w.photos[0])}" alt="${esc(w.brand + ' ' + w.model)}" decoding="async" onerror="this.onerror=null;this.src='${photoURL(w.photos[0])}'">` : watchHTML(w, k));
   const PRE = new Map();
   const idle = (f, t) => ('requestIdleCallback' in window ? window.requestIdleCallback(f, { timeout: t * 4 }) : setTimeout(f, t));
-  function preloadThumbs(list) {
+  function preloadThumbs(list, all) {
     const ids = list.filter((w) => w.photos && w.photos.length).map((w) => w.photos[0]).filter((id) => !PRE.has(id));
     const load = (id) => { const im = new Image(); im.decoding = 'async'; im.onerror = () => { im.onerror = null; im.src = photoURL(id); }; im.src = thumbURL(id); PRE.set(id, im); return im; };
     ids.slice(0, 16).forEach(load);
+    if (!all) return; // l'accueil ne charge que les 16 premières ; le reste est chargé quand le visiteur ouvre (ou s'apprête à ouvrir) le stock
     const rest = ids.slice(16); let i = 0;
     const next = () => { const end = Math.min(rest.length, i + 8); for (; i < end; i++) load(rest[i]); if (i < rest.length) idle(next, 120); };
     if (rest.length) idle(next, 300);
@@ -1956,6 +1957,7 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
   }
   // lien direct vers une fiche (#montre-…) : si le stock n'est pas encore chargé, on attend son arrivée au lieu de renvoyer au stock
   let stockReady = false, pendingPiece = null;
+  ['pointerover', 'touchstart', 'focusin'].forEach((ev) => document.addEventListener(ev, (e) => { if (e.target.closest && e.target.closest('[data-open-stock]') && stockReady) preloadThumbs(S, true); }, { passive: true }));
   function setStock(list) {
     stockReady = true;
     S = [...list].sort((a, b) => (b.added || 0) - (a.added || 0));
@@ -2023,6 +2025,7 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
   const lightout = document.createElement('div'); lightout.className = 'lightout'; lightout.setAttribute('aria-hidden', 'true'); body.appendChild(lightout);
   lightout.addEventListener('animationend', () => lightout.classList.remove('on', 'soft'));
   function showStock(anim = true) {
+    preloadThumbs(S, true);
     if (!showStock.ok) { thumbsReady(S, mq.matches ? 6 : 12).then(() => { showStock.ok = true; showStock(anim); showStock.ok = false; }); return; }
     const go = () => { savedY = scrollY; render(); view.hidden = false; document.documentElement.classList.remove('hall-lock'); view.scrollTop = 0; body.style.top = `-${savedY}px`; body.classList.add('locked'); view.classList.remove('arrive', 'arrive-light'); void view.offsetWidth; if (anim && !reduce) view.classList.add('arrive'); };
     if (fromLight) {
