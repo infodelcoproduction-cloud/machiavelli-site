@@ -300,6 +300,7 @@ body.entering .hall h1 .ln:nth-child(1) > span { transition-delay: .85s; }
 .frame .fr .hc { position: absolute; inset: 0; }
 .frame .ph { position: absolute; inset: 0; display: grid; place-items: center; transition: transform .8s var(--ease); }
 .frame .ph img { width: 100%; height: 100%; object-fit: cover; }
+img[data-src] { opacity: 0; }
 .frame .ph .watch { --s: clamp(90px, 10vw, 160px); filter: drop-shadow(0 22px 18px rgba(40,18,4,.55)); }
 .frame .ledbox { position: absolute; inset: -9px; border: 2px solid var(--glow-core); box-shadow: 0 0 8px 1px rgba(255,217,160,.85), 0 0 34px 6px rgba(255,200,127,.25), inset 0 0 18px 2px rgba(255,200,127,.2); pointer-events: none; transition: inset .6s var(--ease); }
 
@@ -1847,8 +1848,19 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
   const videoURL = (id) => 'videos/' + id + '.mp4';
   // vignettes légères (photos/t/, 540 px) pour les grilles, préchargées dès l'arrivée sur le site ; la fiche garde la photo pleine
   const thumbURL = (id) => 'photos/t/' + id + '.jpg';
-  const phHTML = (w, k) => (w.photos && w.photos.length ? `<img src="${thumbURL(w.photos[0])}" alt="${esc(w.brand + ' ' + w.model)}" decoding="async" loading="lazy" onerror="this.onerror=null;this.src='${photoURL(w.photos[0])}'">` : watchHTML(w, k));
+  const phHTML = (w, k) => (w.photos && w.photos.length ? `<img ${PRE.has(w.photos[0]) ? 'src' : 'data-src'}="${thumbURL(w.photos[0])}" alt="${esc(w.brand + ' ' + w.model)}" decoding="async" onerror="this.onerror=null;this.src='${photoURL(w.photos[0])}'">` : watchHTML(w, k));
   const PRE = new Map();
+  // vignettes chargées seulement à un écran de distance (le lazy natif de Chrome anticipe jusqu'à 2 500 px : trop de requêtes)
+  const lazyObs = new Map();
+  function lazyThumbs(el) {
+    if (!el) return;
+    const show = (im) => { const u = im.dataset.src; if (!u) return; im.src = u; im.removeAttribute('data-src'); const id = u.slice(u.lastIndexOf('/') + 1, -4); if (!PRE.has(id)) PRE.set(id, im); };
+    const ims = el.querySelectorAll('img[data-src]');
+    if (!('IntersectionObserver' in window)) { ims.forEach(show); return; }
+    const root = el.closest('.stock, .piece, .adm');
+    if (!lazyObs.has(root)) lazyObs.set(root, new IntersectionObserver((es, o) => es.forEach((e) => { if (e.isIntersecting) { o.unobserve(e.target); show(e.target); } }), { root, rootMargin: '100% 0px' }));
+    ims.forEach((im) => lazyObs.get(root).observe(im));
+  }
   const idle = (f, t) => ('requestIdleCallback' in window ? window.requestIdleCallback(f, { timeout: t * 4 }) : setTimeout(f, t));
   // rien n'est préchargé à l'arrivée : seules les premières vignettes sont chargées à l'ouverture du stock, les autres au défilement (loading="lazy")
   function preloadThumbs(list) {
@@ -1951,6 +1963,7 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
     const html = S.slice(0, 4).map((w, k) => `<a class="frame scard" href="#montre-${esc(w.id)}" style="--k:${k}" aria-label="${esc(w.brand + ' ' + w.model)}, voir la fiche"><span class="fr"><span class="hc" aria-hidden="true"></span><span class="ph">${phHTML(w, k)}</span>${newHTML(w)}${heartHTML(w.id)}<span class="ledbox" aria-hidden="true"></span></span>${metaHTML(w)}</a>`).join('');
     document.getElementById('latest-frames').innerHTML = html;
     document.getElementById('frames').innerHTML = html;
+    lazyThumbs(document.getElementById('latest-frames')); lazyThumbs(document.getElementById('frames'));
     syncSeconds(document);
   }
   // lien direct vers une fiche (#montre-…) : si le stock n'est pas encore chargé, on attend son arrivée au lieu de renvoyer au stock
@@ -1994,6 +2007,7 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
     shelvesEl.style.setProperty('--cols', cols);
     const html = list.map((w, idx) => `<a class="shelf scard" href="#montre-${esc(w.id)}" style="--k:${idx % cols}" aria-label="${esc(w.brand + ' ' + w.model)}, voir la fiche"><span class="sfr"><span class="hc" aria-hidden="true"></span><span class="ph">${phHTML(w, 0)}</span>${newHTML(w)}${heartHTML(w.id)}<span class="ledbox" aria-hidden="true"></span></span>${metaHTML(w)}</a>`).join('');
     shelvesEl.innerHTML = html;
+    lazyThumbs(shelvesEl);
     syncSeconds(shelvesEl);
     if (io) io.disconnect();
     const shelves = shelvesEl.querySelectorAll('.shelf');
@@ -2021,7 +2035,7 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
   const lightout = document.createElement('div'); lightout.className = 'lightout'; lightout.setAttribute('aria-hidden', 'true'); body.appendChild(lightout);
   lightout.addEventListener('animationend', () => lightout.classList.remove('on', 'soft'));
   function showStock(anim = true) {
-    if (!showStock.ok) { thumbsReady(S, mq.matches ? 6 : 12).then(() => { showStock.ok = true; showStock(anim); showStock.ok = false; }); return; }
+    if (!showStock.ok) { thumbsReady(S, 4).then(() => { showStock.ok = true; showStock(anim); showStock.ok = false; }); return; }
     const go = () => { savedY = scrollY; render(); view.hidden = false; document.documentElement.classList.remove('hall-lock'); view.scrollTop = 0; body.style.top = `-${savedY}px`; body.classList.add('locked'); view.classList.remove('arrive', 'arrive-light'); void view.offsetWidth; if (anim && !reduce) view.classList.add('arrive'); };
     if (fromLight) {
       // fin du couloir : on garde exactement le même blanc que la lumière du fond, on prépare le stock dessous,
@@ -2287,6 +2301,7 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
         </div>
         ${curPhotos.length ? '' : '<p class="note">Illustration en attendant les photos réelles de la pièce.</p>'}
       </div>${similarHTML(w)}`;
+    lazyThumbs(document.getElementById('piece'));
     syncSeconds(pieceBody);
     if (quiet) return;
     piece.hidden = false; piece.scrollTop = 0;
@@ -2479,6 +2494,7 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
     const trash = ALL.filter((w) => w.deleted).sort((a, b) => b.deletedAt - a.deletedAt);
     document.getElementById('adm-trash-n').textContent = trash.length ? `(${trash.length})` : '';
     document.getElementById('adm-trash-list').innerHTML = trash.length ? trash.map((w) => card(w, `<button type="button" data-restore="${esc(w.id)}">Restaurer</button>`, `Supprimée le ${new Date(w.deletedAt).toLocaleDateString('fr-BE')}`)).join('') : '<div class="empty">Aucune montre supprimée.</div>';
+    lazyThumbs(admList); lazyThumbs(document.getElementById('adm-trash-list'));
     syncSeconds(adm);
   }
   function paintThumbs() {
