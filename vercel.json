@@ -64,5 +64,22 @@
       "source": "/apple-touch-icon:rest(.*)\\.png",
       "destination": "/img/favicon.png"
     }
+  ],
+  "redirects": [
+    {
+      "source": "/contact.html",
+      "destination": "/?voir=contact",
+      "permanent": true
+    },
+    {
+      "source": "/find-my-watch.html",
+      "destination": "/?voir=sourcer",
+      "permanent": true
+    },
+    {
+      "source": "/montre:id(\\d+)\\.html",
+      "destination": "/#montre-m:id",
+      "permanent": true
+    }
   ]
 }

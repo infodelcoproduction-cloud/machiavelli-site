@@ -2470,6 +2470,16 @@ html.hall-lock, html.hall-lock body { overflow: hidden; overscroll-behavior: non
     }
   });
 
+  // anciennes adresses de l'ancien site (redirigées par vercel.json) : /?voir=contact ouvre la section Contact, /?voir=sourcer le formulaire de recherche
+  {
+    const voir = new URLSearchParams(location.search).get('voir');
+    const aller = () => {
+      history.replaceState(null, '', location.pathname);
+      if (voir === 'sourcer') openForm('source'); else menuList.querySelector('a[href="#contact"]').click();
+    };
+    if (voir === 'contact' || voir === 'sourcer') { if (document.readyState === 'complete') aller(); else addEventListener('load', aller); }
+  }
+
   // ---------- base partagée du stock + espace vendeur (#gestion) ----------
   const adm = document.getElementById('adm');
   const admStatus = document.getElementById('adm-status');
