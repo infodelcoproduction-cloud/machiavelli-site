@@ -63,6 +63,10 @@
     {
       "source": "/apple-touch-icon:rest(.*)\\.png",
       "destination": "/img/favicon.png"
+    },
+    {
+      "source": "/m/:id.html",
+      "destination": "/montre-retiree.html"
     }
   ],
   "redirects": [
