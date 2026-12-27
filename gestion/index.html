@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Stock Machiavelli</title>
+<link rel="icon" type="image/png" href="/img/favicon.png">
+<link rel="stylesheet" href="/gestion/style.css">
+</head>
+<body class="ferme">
+<div class="porte" id="porte" hidden>
+  <div class="sbg inox" aria-hidden="true"></div>
+  <form class="adm-form" id="connexion" novalidate>
+    <img class="mono" src="/img/monogramme.png" alt="Machiavelli Watches">
+    <h1>Stock <em>Machiavelli.</em></h1>
+    <label class="fld"><span>Identifiant</span><input name="identifiant" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label class="fld"><span>Mot de passe</span><input name="motdepasse" type="password" autocomplete="current-password" required></label>
+    <p class="fs-err" id="cx-err" role="alert"></p>
+    <button class="allbtn" type="submit"><span class="t">Se connecter</span><span class="ar" aria-hidden="true">→</span></button>
+  </form>
+</div>
+<section class="adm" id="adm" hidden aria-labelledby="adm-title">
+  <div class="sbg inox" aria-hidden="true"></div>
+  <div class="fs-bar">
+    <div class="wrap row1">
+      <a class="lockup" href="#gestion" aria-label="Stock Machiavelli"><img src="/img/monogramme.png" alt=""><span class="bar" aria-hidden="true"></span><span class="nm">MACHIAVELLI<br>WATCHES</span></a>
+      <span class="lead-nav"><a class="lnk" href="#stories">Stories</a></span>
+    </div>
+    <div class="led" aria-hidden="true"></div>
+  </div>
+  <div class="wrap adm-body">
+    <div class="adm-head">
+      <h2 id="adm-title">Stock <em>Machiavelli.</em></h2>
+      <p class="adm-status" id="adm-status" role="status">Connexion à la base…</p>
+      <p class="adm-status" id="st-pause" hidden style="color:var(--glow)"></p>
+    </div>
+    <div class="adm-locked" id="adm-locked" hidden>
+      <p>Cet espace est réservé aux vendeurs. Demandez au propriétaire de vous donner l'accès « Éditeur ».</p>
+    </div>
+    <div id="adm-main" hidden>
+      <div class="pub-bar" id="pub-bar">
+        <div class="t"><span class="kicker">Site public · machiavelliwatches.com</span><p id="pub-txt">Chargement de l’état du site…</p></div>
+        <button class="allbtn" type="button" id="pub-btn"><span class="t">Mettre en ligne maintenant</span><span class="ar" aria-hidden="true">→</span></button>
+      </div>
+      <div class="st-bar">
+        <div class="st-bar-t"><span class="kicker">Stories Instagram</span><p id="st-count">Les stories créées à chaque ajout ou modification apparaîtront ici.</p></div>
+        <a class="lnk" href="#stories">Voir toutes les stories <span class="ar" aria-hidden="true">→</span></a>
+      </div>
+      <div class="adm-tools">
+        <div class="fld"><span>Chercher</span><input id="adm-q" type="search" placeholder="Marque, modèle, référence" autocomplete="off"></div>
+        <label class="fld adm-sort"><span>Trier par</span><select id="adm-sort"><option value="new">Ajout · plus récent</option><option value="old">Ajout · plus ancien</option><option value="pdesc">Prix décroissant</option><option value="pasc">Prix croissant</option><option value="brand">Marque · A → Z</option></select></label>
+        <button class="allbtn adm-add" type="button" id="adm-add"><span class="t">Ajouter une montre</span><span class="ar" aria-hidden="true">+</span></button>
+      </div>
+
+      <form class="adm-form" id="adm-form" hidden novalidate>
+        <h3 id="adm-form-title">Nouvelle montre</h3>
+        <fieldset class="adm-photos"><legend>Photos</legend>
+          <div class="adm-thumbs" id="adm-thumbs"></div>
+          <label class="adm-drop"><input type="file" id="adm-files" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif" multiple><span>+ Ajouter des photos</span></label>
+          <p class="adm-hint">La première photo sert de visuel principal. Utilisez les flèches pour changer l'ordre.</p>
+        </fieldset>
+        <fieldset class="adm-photos"><legend>Vidéos</legend>
+          <div class="adm-vid" id="adm-vid"></div>
+          <label class="adm-drop" id="adm-vid-drop"><input type="file" id="adm-video" multiple accept="video/*,.mov,.mp4,.m4v,.hevc,.avi,.webm"><span>+ Ajouter des vidéos</span></label>
+          <p class="adm-hint">MP4, MOV (iPhone), etc. Vous pouvez en ajouter plusieurs. Chacune est préparée automatiquement sur cet appareil, sans le son, en version 4:5 pour la fiche produit (à la suite des photos). Gardez la page ouverte pendant la préparation.</p>
+        </fieldset>
+        <div class="fs-grid">
+          <label class="fld"><span>Marque</span><input name="brand" required placeholder="Rolex"></label>
+          <label class="fld"><span>Nom du modèle</span><input name="model" required placeholder="Daytona « Panda »"></label>
+          <label class="fld"><span>Référence</span><input name="ref" placeholder="126500LN"></label>
+          <label class="fld"><span>Diamètre</span><input name="dia" placeholder="41 mm"></label>
+          <label class="fld"><span>Date</span><input name="year" placeholder="Juin 2025"></label>
+          <label class="fld"><span>État</span><select name="cond" data-options="etatadm"></select></label>
+          <label class="fld"><span>Boîte &amp; papiers</span><select name="set" data-options="setadm"></select></label>
+          <label class="fld"><span>Prix (€)</span><input name="price" inputmode="numeric" placeholder="35000"></label>
+          <label class="adm-check"><input type="checkbox" name="reserved"><span>Réservée</span></label>
+          <label class="fld wide"><span>Informations pour le client</span><textarea name="info" rows="5" placeholder="Révisée en 2025, bracelet d'origine, deux maillons supplémentaires…"></textarea></label>
+        </div>
+        <p class="fs-err" id="adm-err" role="alert"></p>
+        <div class="adm-actions">
+          <button class="allbtn" type="submit" id="adm-save"><span class="t">Enregistrer</span><span class="ar" aria-hidden="true">→</span></button>
+          <button class="lnk" type="button" id="adm-cancel">Annuler</button>
+          <button class="lnk adm-del" type="button" id="adm-delete" hidden>Retirer du site</button>
+        </div>
+      </form>
+
+      <div class="adm-list" id="adm-list"></div>
+
+      <details class="adm-trash" id="adm-trash">
+        <summary>Montres récemment supprimées <span id="adm-trash-n"></span></summary>
+        <div id="adm-trash-list"></div>
+      </details>
+      <p class="sortie"><button class="lnk" type="button" data-sortir>Se déconnecter</button></p>
+    </div>
+  </div>
+</section>
+<section class="adm st-page" id="st-page" hidden aria-labelledby="st-title">
+  <div class="sbg inox" aria-hidden="true"></div>
+  <div class="fs-bar">
+    <div class="wrap row1">
+      <a class="lockup" href="#gestion" aria-label="Stock Machiavelli"><img src="/img/monogramme.png" alt=""><span class="bar" aria-hidden="true"></span><span class="nm">MACHIAVELLI<br>WATCHES</span></a>
+      <span class="lead-nav"><a class="lnk" href="#gestion">Stock <span class="ar" aria-hidden="true">→</span></a></span>
+    </div>
+    <div class="led" aria-hidden="true"></div>
+  </div>
+  <div class="wrap adm-body">
+    <div class="adm-head">
+      <h2 id="st-title">Stories <em>Instagram.</em></h2>
+      <p class="adm-status">Générées automatiquement à chaque ajout ou modification de montre, en 1080 × 1920. Privées : seuls les vendeurs les voient.</p>
+    </div>
+    <nav class="st-home" id="st-home" aria-label="Types de stories">
+      <a class="st-tile" href="#stories/fiche"><span class="st-txt"><span class="kicker">I</span><b>Story <em>et fiche</em></b><span class="st-n" data-n="story"></span></span><span class="st-prev" data-prev="story" aria-hidden="true"></span><span class="ledbox" aria-hidden="true"></span></a>
+      <a class="st-tile" href="#stories/photo"><span class="st-txt"><span class="kicker">II</span><b>Story photo <em>et logo</em></b><span class="st-n" data-n="photo"></span></span><span class="st-prev" data-prev="photo" aria-hidden="true"></span><span class="ledbox" aria-hidden="true"></span></a>
+      <a class="st-tile" href="#stories/video"><span class="st-txt"><span class="kicker">III</span><b>Story vidéo <em>et logo</em></b><span class="st-n" data-n="video"></span></span><span class="st-prev" data-prev="video" aria-hidden="true"></span><span class="ledbox" aria-hidden="true"></span></a>
+    </nav>
+    <section class="st-sec" data-sec="fiche" hidden>
+      <a class="lnk st-back" href="#stories"><span class="ar" aria-hidden="true">←</span> Toutes les stories</a>
+      <h3 class="st-sub"><span class="kicker">I</span> Story et fiche <button type="button" class="st-zip" data-zip="story">Enregistrer les dernières 24 h</button></h3>
+      <div class="st-grid" id="st-grid"><div class="empty">Aucune story pour le moment.</div></div>
+    </section>
+    <section class="st-sec" data-sec="photo" hidden>
+      <a class="lnk st-back" href="#stories"><span class="ar" aria-hidden="true">←</span> Toutes les stories</a>
+      <h3 class="st-sub"><span class="kicker">II</span> Story photo et logo <label class="st-zip st-add">+ Ajouter<input type="file" id="st-addp" accept="image/*,.heic,.heif" multiple hidden></label><button type="button" class="st-zip" data-zip="photo">Enregistrer les dernières 24 h</button></h3>
+      <div class="st-grid" id="st-grid2"><div class="empty">Aucune photo pour le moment.</div></div>
+    </section>
+    <section class="st-sec" data-sec="video" hidden>
+      <a class="lnk st-back" href="#stories"><span class="ar" aria-hidden="true">←</span> Toutes les stories</a>
+      <h3 class="st-sub"><span class="kicker">III</span> Story vidéo et logo <button type="button" class="st-zip" data-zip="video">Enregistrer les dernières 24 h</button></h3>
+      <div class="st-grid" id="st-grid3"><div class="empty">Aucune vidéo pour le moment.</div></div>
+    </section>
+  </div>
+</section>
+<p class="essai" id="essai" hidden>Version d’essai : rien ne change sur le vrai site.</p>
+<script type="module" src="/gestion/app.js"></script>
+</body>
+</html>
