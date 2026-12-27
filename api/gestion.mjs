@@ -1,15 +1,16 @@
-// Page de gestion privée (/gestion) : connexion, lecture du stock, envoi de photos et publication.
+// Page de gestion privée (/gestion) : la page « Stock Machiavelli », hébergée sur le site, avec connexion.
 // Aucun identifiant ici : ils sont dans Vercel (Settings > Environment Variables)
 //   GESTION_IDENTIFIANT, GESTION_MOT_DE_PASSE (12 caractères minimum), GESTION_CLE_GITHUB
-// En production on écrit sur « main ». Dans une version d'essai, uniquement sur la branche d'essai.
+// Deux dépôts :
+//   PRIVE : le stock complet (fiches masquées, supprimées, stories) et les fichiers envoyés. Doit rester privé.
+//   SITE  : ce que voient les visiteurs. Il n'est modifié que par « Mettre en ligne maintenant ».
+// En production on écrit sur « main » ; dans une version d'essai, sur la branche d'essai du site et sur « essai » du dépôt privé.
 import { createHmac, createHash, scryptSync, timingSafeEqual, randomBytes } from 'node:crypto';
 
-const DEPOT = 'infodelcoproduction-cloud/machiavelli-site';
+const SITE = 'infodelcoproduction-cloud/machiavelli-site', PRIVE = 'infodelcoproduction-cloud/machiavelli-gestion';
 const COOKIE = '__Host-gestion';
 const DUREE = 12 * 3600;                 // session de 12 heures
-const HEX32 = /^[0-9a-f]{32}$/, HEX40 = /^[0-9a-f]{40}$/, ID = /^[A-Za-z0-9_-]{1,40}$/;
-const ETATS = ['Neuve', 'Comme neuve', 'Très bon état', 'Bon état', 'État d’usage', 'Non communiqué'];
-const COFFRETS = ['Full set (boîte et papiers)', 'Boîte seulement', 'Papiers seulement', 'Montre seule', 'Non communiqué'];
+const HEX32 = /^[0-9a-f]{32}$/, HEX40 = /^[0-9a-f]{40}$/, ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,60}$/, COLL = ['watches', 'stories', 'config', 'xvideos'];
 
 class Err extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -21,7 +22,7 @@ function reglages() {
   if (pass.length < 12) throw new Err(503, 'Le mot de passe choisi dans Vercel est trop court : 12 caractères minimum.');
   const branche = e.VERCEL_ENV === 'production' ? 'main' : e.VERCEL_GIT_COMMIT_REF;
   if (!branche || (e.VERCEL_ENV !== 'production' && branche === 'main')) throw new Err(503, 'Branche d’essai introuvable : publication bloquée par prudence.');
-  return { user, pass, cle, branche };
+  return { user, pass, cle, branche, coffre: branche === 'main' ? 'main' : 'essai' };
 }
 let memo = null;
 function cleSession(r) {                  // changer le mot de passe déconnecte tout le monde
@@ -53,44 +54,56 @@ function freiner(ip) {
 }
 
 // ---------- GitHub ----------
-async function gh(r, chemin, { methode = 'GET', corps, brut, vide } = {}) {
-  const rep = await fetch(`https://api.github.com/repos/${DEPOT}/${chemin}`, { method: methode, cache: 'no-store',
+async function gh(r, depot, chemin, { methode = 'GET', corps, brut, vide } = {}) {
+  const rep = await fetch(`https://api.github.com/repos/${depot}/${chemin}`, { method: methode, cache: 'no-store',
     headers: { Authorization: `Bearer ${r.cle}`, Accept: brut ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'machiavelli-gestion', ...(corps ? { 'Content-Type': 'application/json' } : {}) },
     body: corps ? JSON.stringify(corps) : undefined });
   if (rep.status === 404 && vide !== undefined) return vide;
   if (rep.status === 401 || rep.status === 403) throw new Err(502, 'La clé GitHub ne marche plus (expirée ou retirée). Il faut en créer une nouvelle et la mettre dans Vercel.');
+  if (rep.status === 404 && depot === PRIVE) throw new Err(503, 'Le stockage privé « machiavelli-gestion » est introuvable : vérifiez qu’il existe et que la clé GitHub y a accès.');
   if (!rep.ok) { const x = new Err(502, 'GitHub ne répond pas correctement. Réessayez dans quelques minutes.'); x.http = rep.status; throw x; }
-  return brut ? rep.text() : rep.json();
+  return brut ? Buffer.from(await rep.arrayBuffer()) : rep.json();
 }
-async function lire(r) {
-  const tete = (await gh(r, `git/ref/heads/${r.branche.split('/').map(encodeURIComponent).join('/')}`)).object.sha;
-  const [stock, gestion, site, pages] = await Promise.all([
-    gh(r, `contents/data/stock.json?ref=${tete}`, { brut: true }).then(JSON.parse),
-    gh(r, `contents/data/gestion.json?ref=${tete}`, { brut: true, vide: '{}' }).then(JSON.parse),
-    gh(r, `contents/data/site.json?ref=${tete}`, { brut: true }).then(JSON.parse),
-    gh(r, `contents/m?ref=${tete}`, { vide: [] }),
-  ]);
-  if (!Array.isArray(stock)) throw new Err(502, 'La liste des montres est illisible.');
-  return { tete, stock, retirees: gestion.retirees || [], changements: gestion.changements || [], base: site.base.replace(/\/+$/, '') + '/', pages: new Set(pages.map((p) => p.name)) };
+const ref = (b) => b.split('/').map(encodeURIComponent).join('/');
+const tete = async (r, depot, branche) => (await gh(r, depot, `git/ref/heads/${ref(branche)}`)).object.sha;
+const lireBlob = (r, depot, sha) => gh(r, depot, `git/blobs/${sha}`, { brut: true });
+const creerBlob = async (r, depot, buf) => (await gh(r, depot, 'git/blobs', { methode: 'POST', corps: { content: buf.toString('base64'), encoding: 'base64' } })).sha;
+async function arbreDe(r, depot, commit) {
+  const t = await gh(r, depot, `git/trees/${commit}?recursive=1`);
+  if (t.truncated) throw new Err(502, 'Trop de fichiers dans le stockage : publication arrêtée par prudence.');
+  return { sha: t.sha, f: new Map(t.tree.filter((x) => x.type === 'blob').map((x) => [x.path, x.sha])) };
 }
+// recommence sur la version la plus récente si quelqu'un d'autre a enregistré au même moment
+async function enregistrer(r, depot, branche, preparer) {
+  for (let essai = 0; ; essai++) {
+    const h = await tete(r, depot, branche), p = await preparer(h);
+    if (!p.tree.length) return { ...p, tete: h };
+    const base = (await gh(r, depot, `git/commits/${h}`)).tree.sha;
+    const t = await gh(r, depot, 'git/trees', { methode: 'POST', corps: { base_tree: base, tree: p.tree } });
+    const c = await gh(r, depot, 'git/commits', { methode: 'POST', corps: { message: p.message, tree: t.sha, parents: [h] } });
+    try { await gh(r, depot, `git/refs/heads/${ref(branche)}`, { methode: 'PATCH', corps: { sha: c.sha, force: false } }); return { ...p, tete: c.sha }; }
+    catch (x) { if ((x.http === 422 || x.http === 409) && essai < 4) { await attendre(300 * (essai + 1) + Math.random() * 300); continue; } throw x; }
+  }
+}
+const lireEtat = async (r, commit) => JSON.parse(await gh(r, PRIVE, `contents/etat.json?ref=${commit}`, { brut: true }));
+const fichier = (path, sha) => ({ path, mode: '100644', type: 'blob', sha });
+const ecrit = (path, content) => ({ path, mode: '100644', type: 'blob', content });
+const shaGit = (txt) => { const b = Buffer.from(txt); return createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex'); };
 
-// ---------- fiches ----------
-const texte = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
-function fiche(x, avant) {
-  const w = { id: avant.id, brand: texte(x.brand, 60), model: texte(x.model, 120), ref: texte(x.ref, 60) }, dia = texte(x.dia, 20);
-  if (!w.brand || !w.model) throw new Err(400, 'Il manque la marque ou le modèle.');
-  if (dia) w.dia = dia;
-  if (x.price !== null && !(Number.isInteger(x.price) && x.price > 0 && x.price < 1e8)) throw new Err(400, `Prix incorrect pour ${w.brand} ${w.model}.`);
-  w.price = x.price;
-  w.year = texte(x.year, 40) || 'Non communiquée';
-  w.set = COFFRETS.includes(x.set) ? x.set : avant.set || 'Non communiqué';
-  w.cond = ETATS.includes(x.cond) ? x.cond : avant.cond || 'Non communiqué';
-  w.info = texte(x.info, 3000);
-  if (!Array.isArray(x.photos) || x.photos.length > 20 || x.photos.some((p) => !HEX32.test(p))) throw new Err(400, 'Photos incorrectes.');
-  w.photos = [...new Set(x.photos)];
-  w.added = avant.added;
-  if (avant.videos && avant.videos.length) w.videos = avant.videos;
-  return w;
+// ---------- ce qui part sur le site public ----------
+const texte = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, max);
+const videosDe = (x) => (Array.isArray(x.videos) && x.videos.length ? x.videos : x.video ? [x.video] : []);
+export function listePublique(watches) {
+  return Object.entries(watches).filter(([, x]) => !x.deleted && !x.hidden).map(([id, x]) => {
+    const w = { id, brand: texte(x.brand, 80), model: texte(x.model, 160), ref: texte(x.ref, 80) };
+    if (x.dia) w.dia = texte(x.dia, 30);
+    w.price = Number.isFinite(x.price) ? x.price : null;
+    w.year = texte(x.year, 60) || 'Non communiquée'; w.set = texte(x.set, 60) || 'Non communiqué'; w.cond = texte(x.cond, 60) || 'Non communiqué'; w.info = texte(x.info, 5000);
+    w.photos = (Array.isArray(x.photos) ? x.photos : []).filter((p) => HEX32.test(p)); w.added = Number(x.added) || 0;
+    const v = videosDe(x).filter((y) => y.status === 'done' && HEX32.test(y.web) && HEX32.test(y.poster)).map((y) => ({ web: y.web, poster: y.poster }));
+    if (v.length) w.videos = v;
+    return w;
+  }).sort((a, b) => b.added - a.added);
 }
 // identique à scripts/gen_share.py : la petite page d'aperçu WhatsApp / Instagram de chaque montre
 const e = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
@@ -108,72 +121,84 @@ export function pagePartage(w, base) {
 `;
 }
 
-// applique les modifications à la dernière version du site (jamais à une copie ancienne)
-function appliquer(r, etat, ops, maintenant) {
-  const stock = new Map(etat.stock.map((w) => [w.id, w])), retirees = new Map(etat.retirees.map((w) => [w.id, w]));
-  const chg = new Map(etat.changements.map((c) => [c.id, c])), connues = new Set(), arbre = [], noms = [], touchees = new Set();
-  for (const w of [...etat.stock, ...etat.retirees]) for (const p of w.photos || []) connues.add(p);
-  ops.forEach((o, i) => {
-    if (!o || !ID.test(o.id || '')) throw new Err(400, 'Modification illisible.');
-    const at = maintenant + i, la = stock.get(o.id), ex = retirees.get(o.id);
-    if (o.type === 'retirer') {
-      if (!la) return;                    // déjà retirée entre-temps
-      stock.delete(o.id); retirees.set(o.id, { ...la, retireLe: at }); chg.set(o.id, { id: o.id, type: 'retirer', at });
-      noms.push(`retrait ${la.brand} ${la.model}`);
-    } else if (o.type === 'remettre') {
-      if (!ex) return;
-      const { retireLe, ...w } = ex; retirees.delete(o.id); stock.set(o.id, w); chg.set(o.id, { id: o.id, type: 'enregistrer', at, watch: w });
-      noms.push(`remise en ligne ${w.brand} ${w.model}`);
-    } else if (o.type === 'enregistrer') {
-      if (!la && ex) throw new Err(409, `${ex.brand} ${ex.model} a été retirée entre-temps. Rechargez la page.`);
-      if (!la && !o.nouvelle) throw new Err(409, 'Une montre modifiée n’est plus sur le site. Rechargez la page.');
-      for (const p of Array.isArray(o.nouvellesPhotos) ? o.nouvellesPhotos : []) {
-        if (!p || !HEX32.test(p.id) || !HEX40.test(p.grande) || !HEX40.test(p.petite) || !pareil(p.sceau, signer(r, `photo:${p.id}:${p.grande}:${p.petite}`))) throw new Err(400, 'Une photo n’est plus valable : ajoutez-la à nouveau.');
-        if (!(o.watch?.photos || []).includes(p.id) || connues.has(p.id)) continue;
-        connues.add(p.id);
-        for (const [path, sha] of [[`photos/${p.id}.jpg`, p.grande], [`photos/t/${p.id}.jpg`, p.petite]]) arbre.push({ path, mode: '100644', type: 'blob', sha });
-      }
-      const w = fiche(o.watch || {}, la || { id: o.id, added: at });
-      if (w.photos.some((p) => !connues.has(p))) throw new Err(400, 'Une photo est introuvable : ajoutez-la à nouveau.');
-      stock.set(o.id, w); chg.set(o.id, { id: o.id, type: 'enregistrer', at, watch: w });
-      noms.push(`${la ? 'modification' : 'ajout'} ${w.brand} ${w.model}`);
-    } else throw new Err(400, 'Modification inconnue.');
-    touchees.add(o.id);
-  });
-  if (!noms.length) return null;
-  const liste = [...stock.values()].sort((a, b) => (b.added || 0) - (a.added || 0)), json = JSON.stringify(liste);
-  const mettre = (path, content) => arbre.push({ path, mode: '100644', type: 'blob', content });
-  mettre('data/stock.json', json);
-  mettre('data/gestion.json', JSON.stringify({ retirees: [...retirees.values()].sort((a, b) => b.retireLe - a.retireLe).slice(0, 200), changements: [...chg.values()] }));
-  for (const id of touchees) {
-    if (stock.has(id)) mettre(`m/${id}.html`, pagePartage(stock.get(id), etat.base));
-    else if (etat.pages.has(`${id}.html`)) arbre.push({ path: `m/${id}.html`, mode: '100644', type: 'blob', sha: null });
-  }
-  return { arbre, json, message: `Page de gestion : ${noms.length > 3 ? `${noms.length} modifications` : noms.join(', ')}`.slice(0, 200) };
-}
 
 // ---------- actions ----------
 const actions = {
-  async stock(r) { const s = await lire(r); return { stock: s.stock, retirees: s.retirees, essai: r.branche !== 'main' }; },
-  async photo(r, c) {
-    const lireImg = (v, max) => { const b = Buffer.from(String(v || ''), 'base64'); if (b.length < 500 || b.length > max || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) throw new Err(400, 'Cette photo n’a pas pu être lue.'); return b.toString('base64'); };
-    const [g, p] = [lireImg(c.grande, 2.2e6), lireImg(c.petite, 6e5)];
-    const [grande, petite] = (await Promise.all([g, p].map((content) => gh(r, 'git/blobs', { methode: 'POST', corps: { content, encoding: 'base64' } })))).map((x) => x.sha);
-    const id = randomBytes(16).toString('hex');
-    return { id, grande, petite, sceau: signer(r, `photo:${id}:${grande}:${petite}`) };
+  async etat(r) {
+    const h = await tete(r, PRIVE, r.coffre), [etat, coffre, site] = await Promise.all([lireEtat(r, h), arbreDe(r, PRIVE, h), tete(r, SITE, r.branche).then((c) => arbreDe(r, SITE, c))]);
+    return { version: h, etat, publics: [...site.f.keys()].filter((p) => /^(photos|videos)\//.test(p)), prives: [...coffre.f.keys()].filter((p) => p.startsWith('f/')).map((p) => p.slice(2)), essai: r.branche !== 'main' };
   },
-  async publier(r, c) {
-    if (!Array.isArray(c.modifications) || !c.modifications.length || c.modifications.length > 100) throw new Err(400, 'Rien à publier.');
-    for (let essai = 0; ; essai++) {
-      const etat = await lire(r), res = appliquer(r, etat, c.modifications, Date.now());
-      if (!res) return { rien: true };
-      const parent = await gh(r, `git/commits/${etat.tete}`);
-      const arbre = await gh(r, 'git/trees', { methode: 'POST', corps: { base_tree: parent.tree.sha, tree: res.arbre } });
-      const commit = await gh(r, 'git/commits', { methode: 'POST', corps: { message: res.message, tree: arbre.sha, parents: [etat.tete] } });
-      try { await gh(r, `git/refs/heads/${r.branche.split('/').map(encodeURIComponent).join('/')}`, { methode: 'PATCH', corps: { sha: commit.sha, force: false } }); }
-      catch (x) { if ((x.http === 422 || x.http === 409) && essai < 3) { await attendre(400 * (essai + 1)); continue; } throw x; }   // le site a changé pendant ce temps : on recommence sur la version à jour
-      return { ok: true, empreinte: createHash('sha256').update(res.json).digest('hex') };
+  async version(r) { return { version: await tete(r, PRIVE, r.coffre) }; },
+  // un morceau de fichier (3 Mo au plus) ; rien n'est enregistré tant qu'une fiche ne l'utilise pas
+  async morceau(r, c) {
+    const b = Buffer.from(String(c.donnees || ''), 'base64');
+    if (!b.length || b.length > 3.2e6) throw new Err(400, 'Fichier illisible.');
+    const sha = await creerBlob(r, PRIVE, b); return { sha, sceau: signer(r, `morceau:${sha}`) };
+  },
+  async assembler(r, c) {
+    const m = Array.isArray(c.morceaux) ? c.morceaux : [];
+    if (!m.length || m.length > 9 || m.some((x) => !HEX40.test(x?.sha) || !pareil(x.sceau, signer(r, `morceau:${x.sha}`)))) throw new Err(400, 'Fichier incomplet : recommencez.');
+    const b = m.length > 1 ? Buffer.concat(await Promise.all(m.map((x) => lireBlob(r, PRIVE, x.sha)))) : null;
+    const debut = b || await lireBlob(r, PRIVE, m[0].sha), jpg = debut[0] === 0xff && debut[1] === 0xd8 && debut[2] === 0xff, mp4 = debut.subarray(4, 8).toString('latin1') === 'ftyp';
+    if (!jpg && !mp4) throw new Err(400, 'Format non accepté.');
+    const sha = b ? await creerBlob(r, PRIVE, b) : m[0].sha, id = randomBytes(16).toString('hex'), vignette = HEX40.test(c.vignette?.sha) && pareil(c.vignette.sceau, signer(r, `morceau:${c.vignette.sha}`)) ? c.vignette.sha : '';
+    return { id, sha, vignette, sceau: signer(r, `fichier:${id}:${sha}:${vignette}`) };
+  },
+  async ecrire(r, c) {
+    const ops = Array.isArray(c.ops) ? c.ops : [], fichiers = Array.isArray(c.fichiers) ? c.fichiers : [];
+    if (!ops.length || ops.length > 300 || fichiers.length > 100) throw new Err(400, 'Rien à enregistrer.');
+    for (const o of ops) if (!o || !COLL.includes(o.c) || !ID.test(o.id || '') || !['set', 'update', 'delete'].includes(o.op) || (o.op !== 'delete' && (!o.data || typeof o.data !== 'object' || Array.isArray(o.data) || JSON.stringify(o.data).length > 1e5))) throw new Err(400, 'Enregistrement illisible.');
+    const tree = [];
+    for (const f of fichiers) {
+      if (!f || !HEX32.test(f.id) || !HEX40.test(f.sha) || !pareil(f.sceau, signer(r, `fichier:${f.id}:${f.sha}:${f.vignette || ''}`))) throw new Err(400, 'Un fichier n’est plus valable : ajoutez-le à nouveau.');
+      tree.push(fichier(`f/${f.id}`, f.sha)); if (f.vignette) tree.push(fichier(`t/${f.id}`, f.vignette));
     }
+    const res = await enregistrer(r, PRIVE, r.coffre, async (h) => {
+      const etat = await lireEtat(r, h);
+      for (const o of ops) {
+        const col = (etat[o.c] ||= {}), la = Object.hasOwn(col, o.id);
+        if (o.op === 'delete') delete col[o.id];
+        else if (o.op === 'set') col[o.id] = o.data;
+        else if (la) Object.assign(col[o.id], o.data);
+        else throw new Err(409, 'Cette fiche n’existe plus. Rechargez la page.');
+      }
+      return { tree: [...tree, ecrit('etat.json', JSON.stringify(etat))], message: `Stock : ${[...new Set(ops.map((o) => `${o.op} ${o.c}/${o.id}`))].slice(0, 4).join(', ')}` };
+    });
+    return { version: res.tete };
+  },
+  async publier(r) {
+    const hp = await tete(r, PRIVE, r.coffre), [etat, coffre] = await Promise.all([lireEtat(r, hp), arbreDe(r, PRIVE, hp)]);
+    const liste = listePublique(etat.watches), json = JSON.stringify(liste), copies = new Map();
+    const res = await enregistrer(r, SITE, r.branche, async (h) => {
+      const [site, conf] = await Promise.all([arbreDe(r, SITE, h), gh(r, SITE, `contents/data/site.json?ref=${h}`, { brut: true })]), base = JSON.parse(conf).base.replace(/\/+$/, '') + '/', tree = [];
+      const mettre = (path, txt) => { if (site.f.get(path) !== shaGit(txt)) tree.push(ecrit(path, txt)); };
+      const besoin = [];                 // fichiers à copier du stockage privé vers le site
+      for (const w of liste) {
+        const nom = `${w.brand} ${w.model}`;
+        for (const p of w.photos) besoin.push([`photos/${p}.jpg`, `f/${p}`, nom, true]);
+        for (const v of w.videos || []) besoin.push([`videos/${v.web}.mp4`, `f/${v.web}`, nom, true], [`photos/${v.poster}.jpg`, `f/${v.poster}`, nom, true]);
+        for (const p of [w.photos[0], w.videos?.[0].poster]) if (p) besoin.push([`photos/t/${p}.jpg`, `t/${p}`, nom, false]);
+        mettre(`m/${w.id}.html`, pagePartage(w, base));
+      }
+      for (const [dest, src, nom, requis] of new Map(besoin.map((x) => [x[0], x])).values()) {
+        if (site.f.has(dest)) continue;
+        const sha = coffre.f.get(src) || (requis ? null : coffre.f.get(src.replace('t/', 'f/')) || site.f.get(dest.replace('photos/t/', 'photos/')));
+        if (!sha) throw new Err(409, `Il manque un fichier (photo ou vidéo) pour ${nom}. Ouvrez sa fiche, remettez-le, puis réessayez.`);
+        if (![...site.f.values()].includes(sha) && !copies.has(sha)) copies.set(sha, await creerBlob(r, SITE, await lireBlob(r, PRIVE, sha)));
+        tree.push(fichier(dest, sha));
+      }
+      mettre('data/stock.json', json);
+      // ménage : on ne retire que ce qu'aucune fiche n'utilise plus (masquées et récemment supprimées comprises)
+      const utiles = new Set(JSON.stringify(etat).match(/[0-9a-f]{32}/g)), ids = new Set(liste.map((w) => w.id));
+      for (const path of site.f.keys()) {
+        const m = path.match(/^(?:photos\/(?:t\/)?|videos\/)([0-9a-f]{32})\.(?:jpg|mp4)$/), n = path.match(/^m\/([\w-]+)\.html$/);
+        if ((m && !utiles.has(m[1])) || (n && !ids.has(n[1]))) tree.push(fichier(path, null));
+      }
+      return { tree, message: 'Mise à jour du stock (page de gestion)' };
+    });
+    const fait = { status: 'done', doneAt: Date.now(), count: liste.length };
+    const v = await actions.ecrire(r, { ops: [{ c: 'config', id: 'sync', op: 'set', data: fait }] });
+    return { ...fait, version: v.version, change: res.tree.length > 0, empreinte: createHash('sha256').update(json).digest('hex') };
   },
 };
 
@@ -181,6 +206,16 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex'); res.setHeader('X-Content-Type-Options', 'nosniff');
   const rendre = (code, x) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(JSON.stringify(x)); };
   try {
+    if (req.method === 'GET') {                 // photo ou vidéo privée, seulement pour une personne connectée
+      const r = reglages(), id = new URL(req.url, 'http://x').searchParams.get('f') || '';
+      if (!connecte(req, r)) throw new Err(401, 'Connectez-vous.');
+      if (!HEX32.test(id)) throw new Err(400, 'Fichier inconnu.');
+      const b = await gh(r, PRIVE, `contents/f/${id}?ref=${r.coffre}`, { brut: true, vide: null });
+      if (!b) throw new Err(404, 'Fichier introuvable.');
+      if (b.length > 4.2e6) throw new Err(413, 'Visible après la mise en ligne.');
+      res.setHeader('Content-Type', b[0] === 0xff ? 'image/jpeg' : 'video/mp4'); res.setHeader('Cache-Control', 'private, max-age=604800, immutable');
+      return res.end(b);
+    }
     if (req.method !== 'POST') throw new Err(405, 'Méthode refusée.');
     // la demande doit venir de la page elle-même
     let hote = ''; try { hote = new URL(req.headers.origin || '').host; } catch {}
