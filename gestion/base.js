@@ -18,7 +18,13 @@ async function api(action, x = {}) {
 function porte(msg = '') { $('porte').hidden = false; document.body.classList.add('ferme'); $('cx-err').textContent = msg; }
 $('connexion').addEventListener('submit', async (e) => {
   e.preventDefault(); const f = e.target.elements, b = e.target.querySelector('button'); b.disabled = true; $('cx-err').textContent = '';
-  try { await api('connexion', { identifiant: f.identifiant.value, motdepasse: f.motdepasse.value }); f.motdepasse.value = ''; await charger(); }
+  try {
+    await api('connexion', { identifiant: f.username.value, motdepasse: f.password.value });
+    // le navigateur propose d'enregistrer le mot de passe quand la page change après une connexion réussie
+    if (window.PasswordCredential) try { await Promise.race([navigator.credentials.store(new PasswordCredential({ id: f.username.value.trim(), password: f.password.value, name: 'Stock Machiavelli' })), new Promise((ok) => setTimeout(ok, 1500))]); } catch {}
+    if (!version) return location.reload();        // première ouverture ; session expirée en plein travail : on reste sur la page pour ne rien perdre
+    f.password.value = ''; await charger();
+  }
   catch (x) { $('cx-err').textContent = x.message; } finally { b.disabled = false; }
 });
 document.querySelectorAll('[data-sortir]').forEach((b) => b.addEventListener('click', async () => { try { await api('deconnexion'); location.reload(); } catch {} }));

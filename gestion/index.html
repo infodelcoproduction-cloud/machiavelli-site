@@ -11,11 +11,11 @@
 <body class="ferme">
 <div class="porte" id="porte" hidden>
   <div class="sbg inox" aria-hidden="true"></div>
-  <form class="adm-form" id="connexion" novalidate>
+  <form class="adm-form" id="connexion" name="login" method="post" action="/gestion" autocomplete="on" novalidate>
     <img class="mono" src="/img/monogramme.png" alt="Machiavelli Watches">
     <h1>Stock <em>Machiavelli.</em></h1>
-    <label class="fld"><span>Identifiant</span><input name="identifiant" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-    <label class="fld"><span>Mot de passe</span><input name="motdepasse" type="password" autocomplete="current-password" required></label>
+    <label class="fld"><span>Identifiant</span><input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label class="fld"><span>Mot de passe</span><input id="password" name="password" type="password" autocomplete="current-password" required></label>
     <p class="fs-err" id="cx-err" role="alert"></p>
     <button class="allbtn" type="submit"><span class="t">Se connecter</span><span class="ar" aria-hidden="true">→</span></button>
   </form>
