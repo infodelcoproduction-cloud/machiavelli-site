@@ -646,11 +646,6 @@ import { adresse, envoyer } from '/gestion/base.js';
     }
     if (ok) admStatus.textContent = `${ok} photo${ok > 1 ? 's' : ''} ajoutée${ok > 1 ? 's' : ''} : story photo + logo créée${ok > 1 ? 's' : ''}.`;
   });
-  document.getElementById('st-addv').addEventListener('change', async (e) => {
-    const files = [...e.target.files]; e.target.value = '';
-    if (!ASSETS || !DB) { admStatus.textContent = 'L’ajout est réservé aux éditeurs.'; return; }
-    admStatus.textContent = 'Stories vidéo + logo en pause : aucune vidéo ajoutée.';
-  });
   async function kickVideo(wid) {
     try {
       MCP = MCP || (await claude.use('mcp'));
