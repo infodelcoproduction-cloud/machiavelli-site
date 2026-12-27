@@ -9,7 +9,7 @@ import { createHmac, createHash, scryptSync, timingSafeEqual, randomBytes } from
 
 const SITE = 'infodelcoproduction-cloud/machiavelli-site', PRIVE = 'infodelcoproduction-cloud/machiavelli-gestion';
 const COOKIE = '__Host-gestion';
-const DUREE = 12 * 3600;                 // session de 12 heures
+const DUREE = 30 * 86400;                // session de 30 jours
 const HEX32 = /^[0-9a-f]{32}$/, HEX40 = /^[0-9a-f]{40}$/, ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,60}$/, COLL = ['watches', 'stories', 'config', 'xvideos'];
 
 class Err extends Error { constructor(code, msg) { super(msg); this.code = code; } }
