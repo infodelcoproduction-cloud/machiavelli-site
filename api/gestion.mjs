@@ -1,6 +1,6 @@
 // Page de gestion privée (/gestion) : la page « Stock Machiavelli », hébergée sur le site, avec connexion.
 // Aucun identifiant ici : ils sont dans Vercel (Settings > Environment Variables)
-//   GESTION_IDENTIFIANT, GESTION_MOT_DE_PASSE (12 caractères minimum), GESTION_CLE_GITHUB
+//   GESTION_LOGIN, GESTION_MOT_DE_PASSE (12 caractères minimum), GESTION_CLE_GITHUB
 // Deux dépôts :
 //   PRIVE : le stock complet (fiches masquées, supprimées, stories) et les fichiers envoyés. Doit rester privé.
 //   SITE  : ce que voient les visiteurs. Il n'est modifié que par « Mettre en ligne maintenant ».
@@ -17,7 +17,7 @@ const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // ---------- réglages ----------
 function reglages() {
-  const e = process.env, user = (e.GESTION_IDENTIFIANT || '').trim(), pass = e.GESTION_MOT_DE_PASSE || '', cle = (e.GESTION_CLE_GITHUB || '').trim();
+  const e = process.env, user = (e.GESTION_LOGIN || '').trim(), pass = e.GESTION_MOT_DE_PASSE || '', cle = (e.GESTION_CLE_GITHUB || '').trim();
   if (!user || !pass || !cle) throw new Err(503, 'La page n’est pas encore configurée dans Vercel.');
   if (pass.length < 12) throw new Err(503, 'Le mot de passe choisi dans Vercel est trop court : 12 caractères minimum.');
   const branche = e.VERCEL_ENV === 'production' ? 'main' : e.VERCEL_GIT_COMMIT_REF;
