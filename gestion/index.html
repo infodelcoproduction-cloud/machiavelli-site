@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Gestion du stock · Machiavelli Watches</title>
+<link rel="icon" type="image/png" href="/img/favicon.png">
+<link rel="stylesheet" href="/gestion/style.css">
+</head>
+<body>
+<div class="fond" aria-hidden="true"></div>
+
+<main id="porte" class="porte" hidden>
+  <form id="connexion" class="carte" novalidate>
+    <img src="/img/monogramme.png" alt="Machiavelli Watches" width="84">
+    <h1>Gestion <em>du stock</em></h1>
+    <label class="ch"><span>Identifiant</span><input name="identifiant" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label class="ch"><span>Mot de passe</span><input name="motdepasse" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="cx-err" role="alert"></p>
+    <button class="btn" type="submit">Se connecter</button>
+  </form>
+</main>
+
+<div id="espace" hidden>
+  <header class="barre">
+    <div class="in"><a class="logo" href="/" target="_blank" rel="noopener" aria-label="Voir le site public"><img src="/img/monogramme.png" alt="" width="34"><i></i><span>MACHIAVELLI<br>WATCHES</span></a>
+    <button class="lien" type="button" id="sortir">Se déconnecter</button></div>
+  </header>
+  <main class="in corps">
+    <p class="essai" id="essai" hidden>Version d’essai : vos changements ne touchent pas le vrai site.</p>
+    <div class="tete"><h1>Le <em>stock</em></h1><p id="etat" role="status">Chargement…</p></div>
+    <div class="outils">
+      <label class="ch"><span>Chercher</span><input id="q" type="search" placeholder="Marque, modèle, référence" autocomplete="off"></label>
+      <label class="ch tri"><span>Trier par</span><select id="tri"><option value="new">Plus récentes</option><option value="old">Plus anciennes</option><option value="pdesc">Prix décroissant</option><option value="pasc">Prix croissant</option><option value="brand">Marque, A à Z</option></select></label>
+      <button class="btn" type="button" id="ajouter">Ajouter une montre</button>
+    </div>
+    <div class="grille" id="liste"></div>
+    <details class="retirees" id="retirees"><summary>Montres retirées <span id="ret-n"></span></summary><div class="grille" id="ret-liste"></div></details>
+  </main>
+  <div class="publier" id="publier" hidden><div class="in"><p id="pub-txt" role="status"></p><button class="btn plein" type="button" id="pub-btn">Vérifier et publier</button></div></div>
+</div>
+
+<dialog id="fiche" aria-labelledby="fiche-t">
+  <form id="form" novalidate>
+    <div class="dh"><h2 id="fiche-t">Nouvelle montre</h2><button class="lien" type="button" data-fermer>Annuler</button></div>
+    <fieldset><legend>Photos</legend>
+      <div class="vign" id="vign"></div>
+      <label class="depot"><input type="file" id="fichiers" accept="image/*,.heic,.heif" multiple><span>Ajouter des photos</span></label>
+      <p class="aide">La première photo est celle que l’on voit sur le site. La montre est centrée automatiquement.</p>
+    </fieldset>
+    <div class="champs">
+      <label class="ch"><span>Marque</span><input name="brand" list="marques" placeholder="Rolex" maxlength="60" autocomplete="off"></label><datalist id="marques"></datalist>
+      <label class="ch"><span>Modèle</span><input name="model" placeholder="Submariner Date" maxlength="120" autocomplete="off"></label>
+      <label class="ch"><span>Référence</span><input name="ref" placeholder="126610LN" maxlength="60" autocomplete="off"></label>
+      <label class="ch"><span>Diamètre</span><input name="dia" placeholder="Rempli tout seul si connu" maxlength="20" autocomplete="off"></label>
+      <label class="ch"><span>Date</span><input name="year" placeholder="Juin 2025" maxlength="40" autocomplete="off"></label>
+      <label class="ch"><span>État</span><select name="cond"></select></label>
+      <label class="ch"><span>Boîte et papiers</span><select name="set"></select></label>
+      <label class="ch"><span>Prix en euros</span><input name="price" inputmode="numeric" placeholder="13900" autocomplete="off"></label>
+      <label class="coche"><input type="checkbox" name="reserved"><span>Réservée (le prix est caché)</span></label>
+      <label class="ch large"><span>Informations pour le client</span><textarea name="info" rows="4" maxlength="3000" placeholder="Révisée en 2025, deux maillons supplémentaires…"></textarea></label>
+    </div>
+    <p class="err" id="f-err" role="alert"></p>
+    <div class="df"><button class="btn plein" type="submit" id="garder">Valider</button><span class="aide">Le site ne change qu’au moment où vous publiez.</span></div>
+  </form>
+</dialog>
+
+<dialog id="recap" class="petit" aria-labelledby="recap-t">
+  <div class="dh"><h2 id="recap-t">Prêt à <em>publier</em> ?</h2></div>
+  <ul id="recap-l"></ul>
+  <p class="err" id="r-err" role="alert"></p>
+  <div class="df"><button class="btn plein" type="button" id="envoyer">Publier sur le site</button><button class="lien" type="button" data-fermer>Pas maintenant</button></div>
+</dialog>
+<script type="module" src="/gestion/app.js"></script>
+</body>
+</html>
